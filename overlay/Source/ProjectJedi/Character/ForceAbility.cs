@@ -27,13 +27,12 @@ public sealed class ForceAbility : PawnAbility
     private CompForceUser ForceUser => ForceUtility.GetForceUser(Pawn);
     private ForceAbilityDef ForceDef => Def as ForceAbilityDef;
 
-    private float ActualForceCost => ForceDef.forcePoolCost -
-                                     (ForceDef.forcePoolCost * (0.15f * ForceUser.ForceSkillLevel("PJ_ForcePool")));
+    private float ActualForceCost => ForceCastSettlement.EnergyCost(ForceDef?.forcePoolCost ?? 0f, ForceUser?.ForceSkillLevel("PJ_ForcePool") ?? 0);
 
-    private bool committedThisCast;
+    private readonly ForceCastSettlement settlement = new();
 
     // Called at the start of every warmup completion, before any burst shot.
-    internal void BeginCast() => committedThisCast = false;
+    internal void BeginCast() => settlement.Begin();
 
     // Job completion can be skipped if a successful cast immediately starts a new job.
     // Settlement is instead triggered by the first successful shot.
@@ -41,30 +40,29 @@ public sealed class ForceAbility : PawnAbility
 
     internal void CommitSuccessfulCast()
     {
-        if (committedThisCast) return;
-        committedThisCast = true;
-        //Log.Message("ForceAbility :: PostAbilityAttempt Called");
+        if (!settlement.TryCommit(CooldownTicksLeft)) return;
+        var fp = Pawn.needs?.TryGetNeed<Need_ForcePool>();
+        var before = fp?.CurLevel ?? -1f;
+        var cost = Mathf.Max(0f, ActualForceCost);
         base.PostAbilityAttempt();
-        if (ForceDef?.changedAlignmentType != ForceAlignmentType.None)
+        fp?.UseForcePower(cost);
+        var user = ForceUser;
+        if (ForceDef != null && user != null && ForceDef.changedAlignmentType != ForceAlignmentType.None)
         {
-            if (ForceDef != null)
-            {
-                ForceUser.AlignmentValue += ForceDef.changedAlignmentRate;
-            }
-
-            ForceUser.UpdateAlignment();
+            user.AlignmentValue += ForceDef.changedAlignmentRate;
+            user.UpdateAlignment();
         }
-
-        if (Pawn.needs.TryGetNeed<Need_ForcePool>() is { } fp)
-        {
-            fp.UseForcePower(Mathf.Max(0f, ActualForceCost));
-        }
+        if (Prefs.DevMode)
+            Log.Message($"[Force Overhaul AP02] CAST {Def.defName} pawn={Pawn.thingIDNumber} cooldown={CooldownTicksLeft}/{MaxCastingTicks} energy={before:F4}->{(fp?.CurLevel ?? -1f):F4} cost={cost:F4}");
     }
 
     public override void Notify_AbilityFailed(bool refund)
     {
         // A later failure in a burst must not undo the cost/cooldown of a successful shot.
-        base.Notify_AbilityFailed(refund && !committedThisCast);
+        var canRefund = settlement.MayRefund(CooldownTicksLeft, refund);
+        if (Prefs.DevMode)
+            Log.Message($"[Force Overhaul AP02] FAILED {Def.defName} cooldown={CooldownTicksLeft} refund={canRefund}");
+        base.Notify_AbilityFailed(canRefund);
     }
 
     /// <summary>
