@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>ProjectJedi</AssemblyName>
+    <LangVersion>latest</LangVersion>
+    <Version>1.7.0</Version>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <RimWorldRefVersion Condition="'$(RimWorldRefVersion)' == ''">1.7.5014-unstable</RimWorldRefVersion>
+    <DebugType>none</DebugType>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Krafs.Rimworld.Ref" Version="$(RimWorldRefVersion)" ExcludeAssets="runtime" />
+    <PackageReference Include="Lib.Harmony" Version="2.4.0" ExcludeAssets="runtime" />
+    <Reference Include="AbilityUser" HintPath="$(JecsToolsDir)/AbilityUser.dll" Private="false" />
+    <Reference Include="CompSlotLoadable" HintPath="$(JecsToolsDir)/CompSlotLoadable.dll" Private="false" />
+    <Reference Include="CompActivatableEffect" HintPath="$(JecsToolsDir)/CompActivatableEffect.dll" Private="false" />
+    <Reference Include="CompDeflector" HintPath="$(JecsToolsDir)/CompDeflector.dll" Private="false" />
+    <Reference Include="0JecsTools" HintPath="$(JecsToolsDir)/0JecsTools.dll" Private="false" />
+    <Reference Include="SWSaber" HintPath="$(LightsabersDir)/SWSaber.dll" Private="false" />
+  </ItemGroup>
+  <Target Name="CheckModReferences" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('$(JecsToolsDir)/AbilityUser.dll')" Text="Supply the installed JecsTools 1.6 Assemblies directory via JecsToolsDir." />
+    <Error Condition="!Exists('$(LightsabersDir)/SWSaber.dll')" Text="Supply the installed Lightsabers Assemblies directory via LightsabersDir." />
+  </Target>
+</Project>
