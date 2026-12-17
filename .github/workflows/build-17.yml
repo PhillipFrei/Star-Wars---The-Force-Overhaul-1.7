@@ -1,0 +1,74 @@
+name: Compile RimWorld 1.7 development overlay
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'overlay/Source/**'
+      - 'scripts/choose_rimref.py'
+      - 'scripts/validate_overlay.py'
+      - '.github/workflows/build-17.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: emipa606/StarWarsTheForce
+          ref: a78c90836cd1907965d0b7f0acc6904a1f11e09d
+          path: upstream
+      - uses: actions/checkout@v4
+        with:
+          repository: emipa606/StarWarsFullyFunctionalLightsabers
+          ref: 96f9abf3e97916c74248b22c7936c0ea3163a209
+          path: sabers
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Apply source overlay and validate XML
+        run: python3 scripts/validate_overlay.py upstream
+      - name: Select closest available 1.7 reference
+        run: |
+          version="$(python3 scripts/choose_rimref.py)"
+          echo "RIMREF_VERSION=$version" >> "$GITHUB_ENV"
+          echo "Installed target: 1.7.5041; build reference: $version"
+      - name: Download JecsTools from its official Steam Workshop distribution
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends lib32gcc-s1
+          mkdir -p "$RUNNER_TEMP/steamcmd"
+          curl -fsSL --retry 2 https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz | tar -xz -C "$RUNNER_TEMP/steamcmd"
+          "$RUNNER_TEMP/steamcmd/steamcmd.sh" +force_install_dir "$RUNNER_TEMP/steamcmd" +login anonymous +workshop_download_item 294100 3524247750 validate +quit
+          ability="$(find "$RUNNER_TEMP/steamcmd" "$HOME/Steam" -path '*/3524247750/1.6/Assemblies/AbilityUser.dll' -print -quit 2>/dev/null || true)"
+          test -n "$ability" || { echo "::error::JecsTools dependency not available from anonymous SteamCMD; provide a private, authorized reference source."; exit 1; }
+          echo "JECS_DIR=$(dirname "$ability")" >> "$GITHUB_ENV"
+      - name: Verify dependency matches installed reference hashes
+        run: |
+          cd "$JECS_DIR"
+          printf '%s\n' \
+            '52015df6c698e56a121300ff1a35e823c2fa62a5c5d9154300d533861c61487d  AbilityUser.dll' \
+            '57cbe5b38e0f42e60282a5bdaa5084768dd1df7c3bc1e801a978e6d0ef75de57  CompSlotLoadable.dll' \
+            '56fe9adc80627f6f55539665bc7374ee16188cf16aefa860171c45cad0745d0e  CompActivatableEffect.dll' \
+            'aee5dfe7cbba19ca952cb5aafec3e4994e7c002769e2868697fab2d905929b01  CompDeflector.dll' \
+            '7ad1b795087b54afdacd206c25f33c5eff60013b85e6569237e231368829baa7  0JecsTools.dll' | sha256sum -c
+          cd "$GITHUB_WORKSPACE/sabers/1.6/Assemblies"
+          echo '49235ce73fba0d050983b31266ef141855c116895844a7be42c4719583203fb7  SWSaber.dll' | sha256sum -c
+      - name: Compile ProjectJedi against .NET 10
+        run: |
+          dotnet build upstream/Source/ProjectJedi/ProjectJedi.csproj -c Release \
+            "-p:RimWorldRefVersion=$RIMREF_VERSION" \
+            "-p:JecsToolsDir=$JECS_DIR" \
+            "-p:LightsabersDir=$GITHUB_WORKSPACE/sabers/1.6/Assemblies" \
+            -o "$RUNNER_TEMP/compile-output"
+      - name: Upload compiled development DLL (not an installable mod)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ProjectJedi-1.7-compile-only
+          path: ${{ runner.temp }}/compile-output/ProjectJedi.dll
+          if-no-files-found: error
