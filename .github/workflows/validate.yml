@@ -1,0 +1,19 @@
+name: Validate pinned source overlay
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  static-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: emipa606/StarWarsTheForce
+          ref: a78c90836cd1907965d0b7f0acc6904a1f11e09d
+          path: upstream
+      - name: Apply overlay and validate ability data
+        run: python3 scripts/validate_overlay.py upstream
